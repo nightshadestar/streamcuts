@@ -25,7 +25,7 @@ jobs:
           docker build --tag streamcuts:local .
           docker run --detach --name streamcuts -p 127.0.0.1:8766:8766 streamcuts:local
           trap 'docker logs streamcuts; docker rm -f streamcuts' EXIT
-          curl --retry 20 --retry-connrefused --retry-delay 2 --fail http://127.0.0.1:8766/api/auth/status
+          curl --silent --show-error --fail --max-time 3 --retry 20 --retry-all-errors --retry-delay 2 http://127.0.0.1:8766/api/auth/status
           docker exec streamcuts ffmpeg -hide_banner -filters | grep -E '[[:space:]]ass[[:space:]]'
       - name: Export image
         run: docker image save streamcuts:local | gzip -1 > streamcuts-linux-amd64.tar.gz
