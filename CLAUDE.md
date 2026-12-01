@@ -1,0 +1,178 @@
+# SharkyClips - notes for Claude Code
+
+SharkyClips (called ClipForge before 1.2.1) is a free, local stream-highlight clipper: Python backend
+(`backend/`, package `sharkyclips`, CLI `backend/cli.py`), React/Vite UI (`frontend/`, the built
+`frontend/dist` is committed), installers in `installer/`. GitHub: `utkualsir/sharkyclips`.
+
+## Permanent rules
+
+### 1. Versioning (every update / phase)
+
+- Every update or phase bumps the **patch** version by 0.0.1 (1.2.0 -> 1.2.1 -> 1.2.2 ...), unless
+  the user asks for a different bump.
+- The version lives in **one place: `VERSION`** at the repo root. The backend (`sharkyclips.__version__`,
+  the UI via `/api/meta` and `/api/app`), the CLI, the updater and both installers read it. Never
+  write the version anywhere else by hand (the README badge is the one exception: update it too).
+- Every bump gets a **CHANGELOG.md** entry `## [x.y.z] - YYYY-MM-DD`, written in **simple English
+  first** (max B2, no file names, no code, no developer jargon): a 1-2 line summary paragraph, then
+  the details under `### New` / `### Improved` / `### Fixed`. Then Turkish after `<!-- lang:tr -->`
+  (summary + `### Yeni` / `### İyileştirmeler` / `### Düzeltmeler`), then es / pt / de / fr / hu /
+  ru / ar / zh / ja, each after `<!-- lang:xx -->` inside `<details><summary>Language</summary> ...
+  </details>`, translated from the English (summary first; group headings in that language, see
+  `welcome.GROUP_HEADINGS`). The app's "What's new in x.y.z" popup (once per version, config
+  `seen_version`) and the **Updates** page (every version, `welcome.release_history`, "New" badge
+  until opened, config `updates_seen`) show the block of the UI language, English fallback.
+  `test_updates_page.py` checks the format, so write it for users, not developers.
+- Build the UI (`npm run build`) AFTER the VERSION bump: the bundle carries the version it was
+  built from (`test_committed_ui_build_matches_version` fails otherwise; a build made before the
+  bump caused the 1.2.47 / 1.2.49 "updated to an older version" bar).
+- Also rebuild the website after the bump (`python docs/sitegen/build.py`): the committed `docs/site` must
+  offer VERSION (`test_website.py`). The live site updates itself (1.2.78): installer.yml's "Publish the
+  website" job attaches `website-<v>.zip` (real sizes + SHA-256), the site repo's hourly workflow puts it live,
+  `site-check.yml` goes red daily when the live site != the newest release. Check by hand:
+  `python docs/sitegen/check_release.py --site https://utkualsir.github.io/sharkyclips-site/`.
+- Then: commit, `git tag vX.Y.Z` on that release commit, `git push`, `git push origin vX.Y.Z`
+  and `gh release create vX.Y.Z --verify-tag` (from the tag, notes = the CHANGELOG entry).
+  The updater offers only a strictly higher VERSION (semver) and never goes back.
+
+### 2. "Under construction" flag (every work session)
+
+- At the **start** of every work session, create `~/.sharkyclips/dev_in_progress.json`:
+  `{"started_at": "<UTC ISO time>", "task": "<short task description>"}`
+  (on Windows: `%USERPROFILE%\.sharkyclips\dev_in_progress.json`; honour `SHARKYCLIPS_HOME`).
+- While it exists, the running app shows a slim "Update in progress - under construction" banner on
+  every screen (task + start time), and starting heavy jobs asks first.
+- **Remove it** when the work is committed and pushed, **and also when the session fails or is
+  abandoned**. A flag older than 12 hours counts as stale: the banner hides and Settings shows a
+  small note with a Remove button (`welcome.py`, `STALE_HOURS`).
+
+### 3. Restart the running app after a release
+
+- After the push, the user's running SharkyClips still runs the OLD Python code behind the new
+  UI files (1.2.9 and 1.2.22 "bugs" were exactly that). So after every release: find the servers
+  on ports 8000-8010 (`/api/app` shows `version`), and for each one still on the old version
+  check `/api/jobs`: if nothing is queued / running, `POST /api/update/restart` (the supervisor
+  restarts it on the new code) and wait until `/api/app` reports the new version. If jobs are
+  running, don't interrupt them: tell the user (the UI shows a "restart to finish the update"
+  bar). Only then test on the user's app or report the release as done.
+
+### 4. Safe deletes (every command, every session)
+
+- Destructive commands (delete, move, cleanup, `rm`, `rm -rf`, `Remove-Item`, `del`, `rmdir`,
+  `shutil.rmtree`, `git clean`, overwriting moves) may ONLY target throwaway test / temp folders
+  created in the SAME session (e.g. a `mkdtemp` folder, the scratchpad, a pytest `tmp_path`).
+- NEVER run them on `~/.sharkyclips` (or `%USERPROFILE%\.sharkyclips`, `SHARKYCLIPS_HOME` when it
+  points at a real folder), the user's projects / workspace folder, their videos, Downloads, or
+  anything outside the repo and the temp folders. Inside the repo only files this session created.
+  The app's own deletes go through `trash.py`; the user's data is never cleaned up by hand.
+- Before ANY delete: print the resolved absolute path (symlinks / junctions / `..` followed), check
+  it against this rule, and stop if it does not clearly pass. Never delete a path built from an
+  empty or unset variable, a wildcard at a folder root, or the temp root itself.
+- Tests clean up with `backend/tests/safe_delete.py` (`safe_rmtree`, `safe_unlink`,
+  `check_target`): it prints the resolved path and raises `UnsafeDelete` for anything not strictly
+  inside the system temp folder or inside a protected folder (`~/.sharkyclips`, Videos, Downloads,
+  `~/SharkyClips`, the repo). `conftest.py` also routes every `shutil.rmtree` during tests through
+  the same check (`test_safe_delete.py`).
+
+### 5. No long jobs on the owner's PC (every session)
+
+- No benchmark, test run or other job may take more than **30 minutes** on the owner's PC. Checks that
+  need longer run in CI, or the result is **estimated** from a shorter run (and marked "estimated"
+  wherever it is shown).
+- Never start a long job (anything that may take more than a few minutes, or keeps the GPU / CPU busy)
+  without saying so in the plan first: what it is, how long it should take, and its hard time limit.
+- Give every such job a hard stop (timeout) at 30 minutes, run it only while no game is running, and stop
+  it (with any local AI server it started, e.g. Ollama's `llama-server`) as soon as a game starts. The owner
+  plays on this PC: a leftover benchmark once made a game run at 1-2 fps (phase D7, 2026-11-28).
+
+### 6. Stop only your own processes, by PID (every command, every session)
+
+- Never kill processes by name or image (`taskkill /IM`, `Stop-Process -Name`, `pkill`, `killall`,
+  `Get-Process ollama | Stop-Process`, ...): not Ollama / `llama-server`, ffmpeg, python, node,
+  browsers (Chrome, Edge, msedge), OBS, games or anything else. The owner's own copies may be running.
+- Only stop a process this session started itself, by the PID it got when it started it (note the PID
+  at start; `taskkill /PID <pid> /T`, `Stop-Process -Id <pid>`, `proc.kill()`). Before stopping it,
+  check that the PID still belongs to that same command (name + command line), since Windows reuses PIDs.
+- Never touch the owner's running SharkyClips or its jobs: no killing its server, its ffmpeg / Whisper /
+  LLM workers or its browsers, no cancelling its jobs. The only allowed action is rule 3's
+  `POST /api/update/restart`, and only when `/api/jobs` shows nothing queued or running.
+
+## Working here
+
+- Tests: `.venv/Scripts/python -m pytest -q` (from the repo root; tests use a throwaway
+  `SHARKYCLIPS_HOME` and set `SHARKYCLIPS_NO_MIGRATE=1`). Lint: `.venv/Scripts/python -m ruff check backend`.
+- Fast local loop (1.2.75, `docs/test-speed.md`): `.venv/Scripts/python scripts/quick-check.py`
+  (lint + tests of the changed files, parallel), `--layout [--screens a,b]` adds a small layout
+  smoke set, `--full` the whole suite (`-n 6 --dist loadfile`: more workers run the dev PC out of
+  memory). The full layout matrix runs only in CI, in 4 shards (`LAYOUT_SHARD=i/n`).
+- Frontend: `cd frontend && npm run build` (also typechecks), `node scripts/check-i18n.mjs` (every
+  key in all 7 locales: en, tr, de, hu, ru, ar, zh). Commit the rebuilt `frontend/dist`.
+- Layout check (CI job "Layout"): `python frontend/scripts/layout-fixture.py <dir>`, serve with
+  `SHARKYCLIPS_HOME=<dir>/home ... --port 8799`, then `LAYOUT_CHANNEL=msedge node
+  frontend/scripts/layout-check.mjs http://127.0.0.1:8799 <project-id> [shots]` (`LAYOUT_QUICK=1`
+  for a fast pass). It fails on overlapping panels, squeezed lists, cut-off content and sideways
+  page scroll on every screen at 1024-1920 px, 700-1080 px high and phone width.
+- Preview check (same CI job, same server): `node frontend/scripts/preview-check.mjs
+  http://127.0.0.1:8799 <project-id>` compares the 9:16 live preview's pixels with the server's
+  render plan (crop rects + zoom / shake samples) for split / crop / fit. The preview's cut and
+  zoom math lives in `frontend/src/previewMath.ts`, a copy of `clips.split_rects`,
+  `zoom.factor_out` and `fx.shake_at`: change both sides together (`test_preview_math.py`).
+- Accessibility check (same CI job, same server): `node frontend/scripts/axe-check.mjs
+  http://127.0.0.1:8799 <project-id>` runs axe-core (WCAG 2.1 A/AA + best practices) on the main
+  screens and dialogs in both themes and the delete -> undo flow. Re-run one layout case fast with
+  `LAYOUT_SIZES=1024x700 LAYOUT_LANGS=tr`.
+- Tests never write to real folders: `conftest.py` points `SHARKYCLIPS_DOWNLOADS` and
+  `SHARKYCLIPS_QUEUE_HOME` into the throwaway home (`test_isolation.py`).
+- Deleting goes through `trash.py` (30-day `<workspace>/_trash`, Restore, Empty): never remove
+  project files or originals directly, and never delete posts on the platforms unless the user ticks it.
+- Automatic TikTok (1.2.42) = `tiktok_browser.py` driving TikTok Studio in SharkyClips' own
+  Playwright profile (`<settings>/browser/tiktok-profile`, headed, off-screen, `--enable-automation`
+  dropped). The LOGIN (1.2.43) is never automated: the installed chrome.exe started plain via
+  `procs.launch_app` (visible, out of the server's job) on that profile; the automation only checks
+  after every process on the profile is gone (TikTok answers an automated login window with
+  "too many attempts"; navigator.webdriver stays true under Playwright's --remote-debugging-pipe even
+  without --enable-automation). Fake browser for tests: `SHARKYCLIPS_TT_LOGIN_CMD`. Selectors are
+  TikTok's `data-e2e` attributes, never texts. On a CAPTCHA / verification / login wall / unknown
+  screen it stops and falls back to by hand: never add code that solves or bypasses those. Tests
+  run against `backend/tests/fake_tiktok_studio.py` (keep it in step with real TikTok Studio
+  changes); env `SHARKYCLIPS_TT_STUDIO`, `SHARKYCLIPS_TT_HEADLESS=1` (tests only), `_TT_PACE`,
+  `_TT_TYPE_MS`, `_TT_TIMEOUT_SCALE`.
+- Assisted upload (1.2.70, TikTok's default mode "assist", Instagram optional) = `assist.py` (the
+  user's own browser started plain on a SharkyClips profile, no debugging port: `--remote-debugging-port`
+  alone turns navigator.webdriver on) + the "SharkyClips Helper" extension in `assist_ext/` (written to
+  `<settings>/browser/assist-extension` with its own key; Edge/Opera/Brave load it via `--load-extension`,
+  Chrome needs the one-time Load unpacked guide) + `web/assist_api.py` (tasks, `/api/assist/ext/*` behind
+  that key, the post job). It fills in and STOPS: never add code that clicks Post / Share
+  (`test_assisted_upload.py` checks the extension code). Tests: fake extension reports + real headless Edge
+  against `fake_tiktok_studio.py` / `fake_instagram.py`; `SHARKYCLIPS_ASSIST_DEFAULT=semi` in conftest.
+  Decisions: `docs/assisted-upload.md`.
+- Photo slideshow (1.2.72) = `slideshow.py` + `web/slideshow_api.py` + `pages/Slideshow.tsx`: a project of
+  meta `kind: "slideshow"` whose export is its one clip `c01` (so Share / publishing / trash reuse the normal
+  code); the stream lists and "Render all accepted" skip it. ffmpeg graph: composed stills -> `perspective`
+  Ken Burns (max 1.06) -> `xfade` -> libass labels (`assets/fonts/ArchivoSC-ExtraBold.ttf`, libass can't
+  read WOFF2) -> PIL-drawn logo outro (same geometry as `make_icons.py`, tested). HEIC via `pi-heif`
+  (decode-only, no GPL x265). Decisions: `docs/phase-d3.md`. Sample: `docs/demo/make_slideshow_sample.py`.
+  A fixture server must set `SHARKYCLIPS_DOWNLOADS` too, or "Save" writes into the real Downloads.
+- Non-kill moments (1.2.77) = `highlights/signals/voice.py` (CPU pitch + loudness vs the speaker's own
+  baseline: `voice_excited`, `scream`, `silence_break`), the `funny` / `fail` trigger lists (11 languages,
+  `funny_line` / `fail_line`), the "talk" profile inside Gaming mode (`modes.detect_profile`: Just Chatting /
+  IRL from category or title), `candidates.smart_window` (pre-roll from the build-up) + `clean_sentence_end` /
+  `trim_dead_tail`, `candidates.headline` (the card's one reason, `frontend/src/headline.ts`) and spoken
+  markers (`markers.find_spoken`, config `marker_phrases`: found in the transcript afterwards, no live mic).
+  Measure engine changes with `docs/phase-d8/compare_picks.py` on shadow copies (never on the real projects).
+- Phase D9 (1.2.78): caption words = `vocab.py` (per game, Whisper `hotwords` = your words + game names only,
+  never slang: it made Whisper hear "EZ" in "okay"; correction inside `proof.fix_words`, Turkish endings
+  "Reyna'yı"); translated burned captions = `clips.prepare_translation` (local LLM, original captions on failure);
+  4 new caption styles + "Vary my style" = `edit/captionlook.py` (bundled OFL fonts via `fontsdir`); sample
+  project = `sample.py` + `assets/sample/` (never publishable); YouTube errors with codes + browser cookies +
+  one-click yt-dlp update = `ytdlp_tool.py`, `web/import_api.py`. Decisions: `docs/phase-d9.md`.
+- Icons/logo come from `installer/make_icons.py` (one geometry; `frontend/src/components/Brand.tsx`
+  and `backend/sharkyclips/web/splash.html` copy the same paths).
+- Settings folder: `~/.sharkyclips` (`config.config_dir()`); `migrate.py` moves an old `~/.clipforge`
+  over on start and renames old Windows shortcuts / the Apps & features entry.
+- The dev PC (RTX 5070 Laptop, 8 GB) is a test machine only: never hardcode it. Whisper and the LLM
+  never share the GPU. Browser tests: Playwright with `channel: "msedge"`, headless.
+- README media (screenshots, GIF, social preview) show only the synthetic demo stream from
+  `docs/demo/make_demo.py` (no third-party content); `docs/capture.mjs` retakes them from a server
+  on a FRESH settings folder.
+- Never make the GitHub repo public; the user does that.

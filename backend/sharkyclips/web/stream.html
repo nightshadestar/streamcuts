@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Стримкат</title>
+<style>
+:root{color-scheme:dark;--bg:#111415;--panel:#1b2020;--line:#343c39;--ink:#f1f3ee;--muted:#aab8ad;--accent:#c8f477;--error:#ffc0a9}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header{border-bottom:1px solid var(--line);padding:24px max(24px,calc((100vw - 1060px)/2));display:flex;align-items:center;gap:12px}
+header span{width:12px;height:12px;background:var(--accent);border-radius:3px;transform:rotate(-12deg)}h1,h2,h3,p{margin:0}h1{font-size:23px}
+main{max-width:1108px;margin:auto;padding:28px 24px 60px}.grid{display:grid;grid-template-columns:1fr 1.15fr;gap:20px;align-items:start}
+section,details,article{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:16px}article{padding:16px}
+h2{font-size:21px;margin-bottom:14px}h3{font-size:17px}p,label,.meta,li{margin:6px 0}.meta,small{color:var(--muted)}
+label{display:block;color:var(--muted);font-size:14px}input,select,button,textarea,.button{font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px 11px;color:var(--ink);background:#121716}
+input:not([type=color]),select,textarea{width:100%;margin-top:4px}input[type=color]{height:42px;width:100%;padding:5px}
+button,.button,summary{cursor:pointer}button:disabled{opacity:.5;cursor:progress}button.primary,.button{background:var(--accent);color:#18210e;border-color:transparent;font-weight:650}
+.button{display:inline-block;text-decoration:none}.row,.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row input{flex:1;min-width:160px}.row select{width:auto}.fields{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}
+.actions{margin-top:12px}.error{color:var(--error);white-space:pre-wrap}.status{color:var(--accent);font-size:14px}
+video{display:block;width:min(100%,290px);aspect-ratio:9/16;background:#0d1010;border-radius:10px;margin:12px auto}
+ol{padding-left:22px;margin:10px 0}textarea{min-height:120px;resize:vertical}
+progress{width:100%;accent-color:var(--accent)}summary{font-weight:650}.hint{margin:10px 0;color:var(--muted)}
+#notice,#login{margin-bottom:14px}.channel{border-top:1px solid var(--line);padding:11px 0}.channel:first-child{margin-top:12px}[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}@media(max-width:780px){.grid{grid-template-columns:1fr}main{padding:18px}}
+</style>
+</head>
+<body>
+<header><span aria-hidden="true"></span><h1>Стримкат</h1></header>
+<main>
+<p id="notice" role="status" hidden></p>
+<section id="login" hidden>
+<h2>Доступ к компьютеру обработки</h2>
+<form id="login-form"><label>Пароль или PIN <input name="secret" type="password" autocomplete="current-password" required></label>
+<button type="submit" class="primary">Войти</button></form></section>
+<div class="grid" id="workspace" hidden>
+<div>
+<section>
+<h2>Новая нарезка</h2>
+<form id="source-form"><label>Запись или файл на ПК
+<div class="row"><select name="kind" aria-label="Тип источника"><option value="url">Ссылка на VOD</option><option value="file">Путь на ПК</option></select>
+<input name="source" placeholder="https://…" required></div></label>
+<button class="primary" type="submit">Поставить в очередь</button></form>
+<form id="upload-form"><label>Загрузить с устройства <input type="file" name="video" accept=".mp4,.mov,.mkv,.webm,.m4v" required></label>
+<button type="submit">Загрузить и нарезать</button></form>
+</section>
+<details id="template-panel">
+<summary>Шаблон ролика</summary>
+<form id="template-form">
+<p class="hint">Пути указываются на стационарном ПК. Для Docker используйте пути внутри контейнера.</p>
+<label>Папка с фоновыми видео <input name="background" required></label>
+<label>PNG-баннер <input name="banner" placeholder="Необязательно"></label>
+<div class="fields">
+<label>Высота верхней части, % <input name="top" type="number" min="25" max="75" required></label>
+<label>Кадр источника <select name="source_fit"><option value="cover">Заполнить с обрезкой</option><option value="contain">Вместить целиком</option></select></label>
+<label>Положение обрезки по X, % <input name="source_x" type="number" min="0" max="100" required></label>
+<label>Положение обрезки по Y, % <input name="source_y" type="number" min="0" max="100" required></label>
+<label>Кадр фона <select name="background_fit"><option value="cover">Заполнить с обрезкой</option><option value="contain">Вместить целиком</option></select></label>
+<label>Положение субтитров, % сверху <input name="caption_y" type="number" min="12" max="88" required></label>
+<label>Стиль субтитров <select name="style"><option value="bold">Жирный</option><option value="karaoke">Караоке</option><option value="clean">На плашке</option><option value="minimal">Минимальный</option><option value="pop">Крупный</option></select></label>
+<label>Размер субтитров, % <input name="caption_size" type="number" min="40" max="110" required></label>
+<label>Цвет субтитров <input name="color" type="color"></label>
+</div>
+<button type="submit" class="primary">Сохранить шаблон</button></form></details>
+<details>
+<summary>Стримеры</summary>
+<p class="hint">Новые записи ставятся в очередь автоматически. Архив отсчитывается с момента добавления.</p>
+<form id="channel-form"><label>Ссылка на канал или имя
+<div class="row"><select name="platform" aria-label="Площадка"><option value="twitch">Twitch</option><option value="kick">Kick</option><option value="youtube">YouTube</option></select>
+<input name="source" placeholder="Ссылка или имя" required></div></label>
+<button type="submit">Добавить канал</button></form>
+<div id="channels"></div></details>
+<details id="access" hidden><summary>Доступ с ноутбука</summary><form id="access-form"><label>Пароль или PIN от 6 цифр
+<input name="secret" type="password" minlength="6" autocomplete="new-password" required></label>
+<button type="submit">Задать доступ</button></form></details>
+</div>
+<div>
+<h2>Очередь и клипы</h2><div id="pending"></div><div id="jobs"></div>
+</div>
+</div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const elements = new Map();
+const stages = {queued:"В очереди", importing:"Импорт и извлечение звука", transcribing:"Распознавание речи",
+  downloading:"Скачивание записи", merging:"Сборка записи", copying:"Копирование видео",
+  extracting_audio:"Извлечение исходного звука", downloading_chat:"Загрузка чата", reading_hud:"Анализ игрового интерфейса",
+  downloading_model:"Загрузка модели анализа звука", listening:"Анализ звука", llm_reading:"Оценка фрагментов",
+  selecting:"Поиск моментов", writing:"Оценка и текст поста", rendering:"Рендер MP4", done:"Готово", error:"Ошибка", cancelled:"Остановлено"};
+let templateLoaded = false;
+function el(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+function notice(text, error = false) {
+  $("notice").textContent = text; $("notice").hidden = !text;
+  $("notice").className = error ? "error" : "status";
+}
+async function api(path, method = "GET", data, headers) {
+  const response = await fetch(path, {method, headers: headers || {"Content-Type":"application/json"},
+    body: data === undefined ? undefined : headers ? data : JSON.stringify(data)});
+  const result = await response.json();
+  if (!response.ok) {
+    const details = Array.isArray(result.detail) ? result.detail.map(d => d.loc.at(-1) + " — " + d.msg).join("\n") : result.detail;
+    throw new Error([result.error || details || "Ошибка сервера", result.hint].filter(Boolean).join(" "));
+  }
+  return result;
+}
+const route = "/api/stream";
+function values(form) { return Object.fromEntries(new FormData(form)); }
+function bind(id, handler) {
+  $(id).addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = event.currentTarget.querySelector("button");
+    button.disabled = true;
+    try { await handler(event.currentTarget); }
+    catch (error) { notice(error.message, true); }
+    finally { button.disabled = false; }
+  });
+}
+function action(text, handler) {
+  const button = el("button", text);
+  button.onclick = async () => {
+    button.disabled = true;
+    try { await handler(); }
+    catch (error) { notice(error.message, true); }
+    finally { button.disabled = false; }
+  };
+  return button;
+}
+function time(seconds) {
+  const s = Math.floor(seconds);
+  return [Math.floor(s/3600), Math.floor(s/60)%60, s%60].map(n => String(n).padStart(2,"0")).join(":");
+}
+async function copy(area) {
+  if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(area.value);
+  else {
+    area.focus(); area.select();
+    if (!document.execCommand("copy")) { notice("Текст выделен. Нажмите Ctrl+C."); return; }
+  }
+  notice("Текст поста скопирован.");
+}
+function jobCard(job) {
+  const node = el("article");
+  const source = job.params.title || (job.params.kind === "url" ? job.params.source : job.params.source.split(/[\\/]/).at(-1));
+  const result = job.result;
+  node.append(el("h3", result?.title || source));
+  const stage = job.status === "running" ? job.stage : job.status;
+  node.append(el("p", (stages[stage] || "Обработка") + (job.progress != null && job.status === "running"
+    ? " · " + Math.round(job.progress * 100) + "%" : ""), "status"));
+  if (job.status === "running" || job.status === "queued") {
+    const progress = el("progress"); progress.max = 1;
+    if (job.progress != null) progress.value = job.progress;
+    progress.setAttribute("aria-label", "Ход обработки"); node.append(progress);
+  }
+  if (job.error) {
+    node.append(el("p", [job.error.message, job.error.hint].filter(Boolean).join("\n"), "error"));
+    if (!job.detail.replacement) node.append(action("Повторить", async () => {
+      await api(route + "/jobs/" + job.id + "/retry", "POST"); await refresh();
+    }));
+  }
+  if (job.status !== "done" || !result) return node;
+  const moments = el("ol");
+  result.moments.forEach((m, i) => moments.append(el("li", (i === 0 ? "Лучший" : "Запасной") + " · " +
+    time(m.start) + " – " + time(m.end) + " · " + m.reason + (m.weak ? " · слабый кандидат" : ""))));
+  node.append(moments);
+  const link = route + "/jobs/" + job.id + "/video";
+  const video = el("video"); video.controls = true; video.preload = "none"; video.playsInline = true; video.src = link;
+  node.append(video);
+  if (!result.captions) node.append(el("p", "Речь в выбранном фрагменте не распознана.", "meta"));
+  if (result.warning) node.append(el("p", result.warning, "meta"));
+  const text = el("textarea"); text.value = result.post; text.readOnly = true; text.setAttribute("aria-label", "Текст поста");
+  node.append(text);
+  const actions = el("div", "", "actions");
+  const download = el("a", "Скачать MP4", "button"); download.href = link + "?download=true";
+  actions.append(download, action("Скопировать текст поста", () => copy(text))); node.append(actions);
+  return node;
+}
+let lastChannels = "", lastPending = "", refreshVersion = 0;
+async function refresh() {
+  const version = ++refreshVersion;
+  const data = await api(route);
+  if (version !== refreshVersion) return;
+  if (!templateLoaded) {
+    for (const [k,v] of Object.entries(data.template)) $("template-form").elements[k].value = v;
+    $("template-panel").open = !data.template.background; templateLoaded = true;
+  }
+  const channelJSON = JSON.stringify(data.channels);
+  if (channelJSON !== lastChannels) {
+    lastChannels = channelJSON;
+    $("channels").replaceChildren(...data.channels.map(ch => {
+      const row = el("div", "", "channel");
+      row.append(el("strong", ch.name || ch.handle), el("p", ch.platform + " · " +
+        (ch.last_check ? new Date(ch.last_check * 1000).toLocaleString("ru-RU") : "Ожидает проверки"), "meta"));
+      if (ch.last_error) row.append(el("p", ch.last_error, "error"));
+      const path = route + "/channels/" + encodeURIComponent(ch.id);
+      const buttons = el("div", "", "actions");
+      buttons.append(action("Проверить", async () => {await api(path + "/check", "POST"); notice("Проверка запрошена.");}),
+        action("Убрать", async () => { await api(path, "DELETE"); await refresh(); }));
+      row.append(buttons); return row;
+    }));
+  }
+  const pendingJSON = JSON.stringify(data.pending);
+  if (pendingJSON !== lastPending) {
+    lastPending = pendingJSON;
+    $("pending").replaceChildren(...data.pending.map(item => el("p", item.title + " · " +
+      (item.note || "Ожидает сохранения шаблона"), "meta")));
+  }
+  const sorted = data.jobs.slice().sort((a,b) => b.created - a.created);
+  const active = new Set(sorted.map(j => j.id));
+  for (const [id, entry] of elements) {
+    if (!active.has(id)) { entry.node.remove(); elements.delete(id); }
+  }
+  sorted.forEach((job, i) => {
+    const json = JSON.stringify(job);
+    if (elements.get(job.id)?.json === json) return;
+    const node = jobCard(job), old = elements.get(job.id)?.node;
+    if (old) old.replaceWith(node);
+    else $("jobs").insertBefore(node, $("jobs").children[i] || null);
+    elements.set(job.id, {json, node});
+  });
+  const empty = $("empty");
+  if (sorted.length) empty?.remove();
+  else if (!empty) { const p = el("p", "Добавьте запись, чтобы получить первый клип.", "meta"); p.id = "empty"; $("jobs").append(p); }
+}
+async function start() {
+  const auth = await api("/api/auth/status");
+  $("login").hidden = auth.authenticated;
+  $("workspace").hidden = !auth.authenticated;
+  $("access").hidden = !auth.is_local;
+  if (auth.authenticated) await refresh();
+  else if (!auth.enabled) notice("Задайте пароль или PIN на стационарном ПК.", true);
+}
+bind("login-form", async form => { await api("/api/auth/login", "POST", values(form)); form.reset(); notice(""); await start(); });
+bind("access-form", async form => { await api("/api/auth/secret", "PUT", values(form)); form.reset(); notice("Доступ с ноутбука настроен."); });
+bind("template-form", async form => {
+  await api(route + "/template", "PUT", values(form)); notice("Шаблон сохранён.");
+});
+bind("source-form", async form => { await api(route + "/jobs", "POST", values(form)); form.elements.source.value = ""; notice("Запись в очереди."); await refresh(); });
+bind("upload-form", async form => {
+  const file = form.elements.video.files[0]; notice("Передаю файл на компьютер обработки…");
+  await api(route + "/upload", "POST", file, {"Content-Type":"application/octet-stream", "X-File-Name":encodeURIComponent(file.name)});
+  form.reset(); notice("Файл в очереди."); await refresh();
+});
+bind("channel-form", async form => { await api(route + "/channels", "POST", values(form)); form.elements.source.value = ""; notice("Канал добавлен."); await refresh(); });
+$("source-form").elements.kind.onchange = event => {
+  $("source-form").elements.source.placeholder = event.target.value === "url" ? "https://…" : "D:\\Записи\\stream.mp4";
+};
+start().catch(e => notice(e.message, true));
+let polling = false;
+setInterval(async () => {
+  if ($("workspace").hidden || polling) return;
+  polling = true;
+  try { await refresh(); } catch (e) { notice(e.message, true); }
+  finally { polling = false; }
+}, 2500);
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+**
+!VERSION
+!LICENSE
+!LICENSE-FrameForge
+!streamcuts.py
+!backend/
+!backend/requirements-stream.txt
+!backend/sharkyclips/
+!backend/sharkyclips/**
+**/__pycache__/
+**/*.pyc

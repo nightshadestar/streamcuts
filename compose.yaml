@@ -1,0 +1,17 @@
+services:
+  streamcuts:
+    build: .
+    image: streamcuts:local
+    ports:
+      - "8766:8766"
+    volumes:
+      - streamcuts-data:/data
+      - ./media:/media:ro
+    environment:
+      STREAM_WHISPER_MODEL: ${STREAM_WHISPER_MODEL:-small}
+      STREAM_OLLAMA_URL: ${STREAM_OLLAMA_URL:-http://host.docker.internal:11434}
+      STREAM_OLLAMA_MODEL: ${STREAM_OLLAMA_MODEL:-qwen3:4b}
+    restart: unless-stopped
+
+volumes:
+  streamcuts-data:

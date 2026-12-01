@@ -1,0 +1,27 @@
+name: Website matches the release
+
+# 1.2.78: 1.2.77 shipped while the website still offered 1.2.76 (version and checksums). Every
+# release's website is built by installer.yml (website-<v>.zip on the release) and put live by the
+# site repo's own hourly workflow; this checks every day that the live site really offers the
+# newest release (version, installer sizes, SHA-256, Updates entry) and goes red otherwise.
+on:
+  schedule:
+    - cron: "40 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live-site:
+    name: Live website = latest release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Compare the live site with the newest release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 docs/sitegen/check_release.py --site "https://utkualsir.github.io/sharkyclips-site/" --wait 300
